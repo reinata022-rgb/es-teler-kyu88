@@ -9,7 +9,7 @@ use Laravel\Sanctum\HasApiTokens;
 
 class User extends Authenticatable
 {
-    use HasApiTokens, Notifiable;
+    use HasApiTokens, HasFactory, Notifiable;
 
     protected $fillable = [
         'name',
@@ -21,9 +21,4 @@ class User extends Authenticatable
     protected $hidden = [
         'password',
     ];
-
-    // public function getAuthIdentifierName()
-    // {
-    //     return 'username';
-    // }
 }

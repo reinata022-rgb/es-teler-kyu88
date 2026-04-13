@@ -14,7 +14,8 @@ class Transaksi extends Model
         'subtotal',
         'pajak',
         'total_akhir',
-        'total_harga',
+        'total_harga', 
+        'uang_terima', 
         'metode_pembayaran'
     ];
 

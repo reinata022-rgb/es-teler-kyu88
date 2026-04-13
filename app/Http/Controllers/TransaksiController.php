@@ -19,40 +19,43 @@ class TransaksiController extends Controller
     public function checkoutSession(Request $request) 
     {
         $cart = json_decode($request->cart_data, true);
-        
         if (!$cart) {
             return redirect()->back()->with('error', 'Keranjang kosong!');
         }
-
         $total = collect($cart)->sum(fn($item) => $item['harga'] * $item['quantity']);
         return view('kasir.input', compact('cart', 'total'));
     }
 
-    public function store(Request $request) {
+    public function store(Request $request) 
+    {
         $cart = json_decode($request->cart_data, true);
-        $subtotal = collect($cart)->sum(fn($i) => $i['harga'] * $i['quantity']);
         
-        $pajak = 0; 
-        $total_akhir = $subtotal; 
-        
+        // LOGIKA BARU: Hanya hitung subtotal, tanpa pajak 10%
+        $total_murni = collect($cart)->sum(fn($item) => $item['harga'] * $item['quantity']);
+
+        // Ambil data uang terima
+        $uang_terima = $request->uang_terima;
+
+        // Simpan ke Database
         $trx = Transaksi::create([
-            'nama_pelanggan' => $request->nama_pelanggan,
-            'detail_produk' => $cart,
-            'subtotal' => $subtotal,
-            'pajak' => $pajak,
-            'total_akhir' => $total_akhir,
-            'total_harga' => $total_akhir, 
+            'nama_pelanggan'    => $request->nama_pelanggan,
+            'detail_produk'     => $cart,
+            'subtotal'          => $total_murni,
+            'pajak'             => 0, // Kita set jadi 0 biar gak ada lebihan
+            'total_akhir'       => $total_murni,
+            'total_harga'       => $total_murni, 
+            'uang_terima'       => $uang_terima,
             'metode_pembayaran' => $request->metode_pembayaran,
-            'tanggal' => Carbon::now()->toDateString(), // Tambahkan kolom tanggal jika ada
         ]);
 
+        // Update Laporan Omset
         $hariIni = Carbon::now()->toDateString();
         $laporan = LaporanPenjualan::firstOrCreate(
             ['tanggal' => $hariIni],
             ['total_omset' => 0]
         );
-        $laporan->increment('total_omset', $total_akhir);
-    
+        $laporan->increment('total_omset', $total_murni);
+        
         return redirect()->route('kasir.struk', $trx->id);
     }
 
@@ -65,17 +68,13 @@ class TransaksiController extends Controller
     public function index(Request $request)
     {
         $query = Transaksi::query();
-    
         if ($request->filled('search')) {
             $query->where('nama_pelanggan', 'like', '%' . $request->search . '%');
         }
-    
         $transaksi = $query->latest()->get();
-    
         if ($request->ajax()) {
             return view('transaksi._table_rows', compact('transaksi'))->render();
         }
-    
         return view('transaksi.index', compact('transaksi'));
     }
 
@@ -88,16 +87,11 @@ class TransaksiController extends Controller
     public function laporan(Request $request)
     {
         $total_omset_keseluruhan = LaporanPenjualan::sum('total_omset');
-
         $query = LaporanPenjualan::query();
-
         $start_date = $request->get('start_date', Carbon::now()->toDateString());
         $end_date = $request->get('end_date', Carbon::now()->toDateString());
-
         $query->whereBetween('tanggal', [$start_date, $end_date]);
-
         $laporan_data = $query->orderBy('tanggal', 'desc')->get();
-        
         $total_omset_periode = $laporan_data->sum('total_omset');
         $jumlah_hari = $laporan_data->count();
 
